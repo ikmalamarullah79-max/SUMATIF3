@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sumatif Cloud - SDN Negla</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; }
+        .glass-card { background: white; border-radius: 28px; box-shadow: 0 15px 35px -5px rgba(0,0,0,0.05); border: 1px solid #f1f5f9; }
+        .option-btn { transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .progress-bar { transition: width 0.4s ease; }
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid #3b82f6; border-radius: 50%; width: 30px; height: 30px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8 flex items-center justify-center">
+
+    <div class="max-w-xl w-full">
+        <!-- Start Screen -->
+        <div id="start-screen" class="glass-card p-10 text-center">
+            <div class="w-20 h-20 bg-blue-600 text-white rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-xl shadow-blue-100">
+                <i class="fas fa-graduation-cap text-3xl"></i>
+            </div>
+            <h1 class="text-3xl font-extrabold text-slate-800 mb-2">Sumatif Digital</h1>
+            <p class="text-slate-400 font-bold uppercase tracking-widest text-[10px] mb-8">Materi: Kalimat Langsung & Tidak Langsung</p>
+            
+            <div class="space-y-4 mb-8 text-left">
+                <div>
+                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Nama Lengkap</label>
+                    <input type="text" id="student-name" placeholder="Ketik namamu..." class="w-full mt-1 p-4 rounded-2xl bg-slate-50 border-2 border-transparent focus:border-blue-500 focus:bg-white outline-none transition-all font-semibold">
+                </div>
+                <div>
+                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Nomor Absen</label>
+                    <input type="number" id="student-id" placeholder="Contoh: 01" class="w-full mt-1 p-4 rounded-2xl bg-slate-50 border-2 border-transparent focus:border-blue-500 focus:bg-white outline-none transition-all font-semibold">
+                </div>
+            </div>
+            
+            <button onclick="handleStart()" id="btn-start" class="w-full bg-blue-600 text-white font-bold py-5 rounded-2xl shadow-xl shadow-blue-200 hover:bg-blue-700 transition-all flex items-center justify-center gap-2">
+                Mulai Ujian
+            </button>
+        </div>
+
+        <!-- Quiz Screen -->
+        <div id="quiz-screen" class="hidden glass-card p-8 animate-in slide-in-from-bottom duration-300">
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <span id="question-number" class="text-blue-600 text-[10px] font-black uppercase tracking-widest">SOAL 1 DARI 10</span>
+                    <div class="w-32 bg-slate-100 h-2 rounded-full mt-2 overflow-hidden">
+                        <div id="progress" class="progress-bar bg-blue-500 h-full w-[10%]"></div>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <span id="time-spent" class="text-slate-600 font-mono font-bold">00:00</span>
+                </div>
+            </div>
+            
+            <div class="mb-10 min-h-[100px] flex items-center">
+                <h2 id="question-text" class="text-xl font-bold text-slate-800 leading-snug italic">Memuat...</h2>
+            </div>
+
+            <div id="options-container" class="space-y-4"></div>
+        </div>
+
+        <!-- Result Screen -->
+        <div id="result-screen" class="hidden glass-card p-10 text-center">
+            <div id="result-icon" class="w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-8 shadow-inner"></div>
+            <h2 class="text-3xl font-extrabold text-slate-800 mb-1">Selesai!</h2>
+            <p id="result-name" class="text-slate-500 font-bold mb-8">Laporan sedang dikirim...</p>
+            
+            <div class="bg-slate-50 rounded-[32px] p-8 mb-8 border border-slate-100">
+                <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Skor Kamu</span>
+                <div id="final-score" class="text-7xl font-black text-blue-600 my-2">0</div>
+                <p id="score-comment" class="text-xs font-bold text-slate-500"></p>
+            </div>
+
+            <div id="status-cloud" class="p-4 bg-slate-100 text-slate-500 rounded-2xl mb-4 flex items-center gap-3 justify-center text-xs font-bold">
+                <div class="loader w-4 h-4"></div> Mengirim ke database...
+            </div>
+
+            <button onclick="downloadBackup()" class="w-full bg-emerald-600 text-white font-bold py-4 rounded-2xl mb-3 flex items-center justify-center gap-2 shadow-lg shadow-emerald-100">
+                <i class="fas fa-file-excel"></i> Unduh Hasil (Backup)
+            </button>
+            
+            <button onclick="location.reload()" class="w-full py-2 text-slate-400 font-bold text-xs">Keluar</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+        import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+
+        // Global Variables
+        let db, auth, appId;
+        let isOnline = false;
+
+        // Initialize Firebase with fallback
+        try {
+            const firebaseConfig = JSON.parse(__firebase_config);
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            
+            signInAnonymously(auth).then(() => {
+                isOnline = true;
+                console.log("Firebase Connected");
+            }).catch(err => console.log("Offline mode active"));
+        } catch (e) {
+            console.log("Offline mode active");
+        }
+
+        const questions = [
+            { q: 'Ibu guru bertanya, "Apakah kalian sudah mengerjakan tugas?" <br><br>Ini contoh kalimat...', o: ['Tidak Langsung', 'Langsung', 'Tanya', 'Perintah'], a: 1 },
+            { q: 'Pilihlah penulisan kalimat langsung yang benar!', o: ['Rudi berkata "Saya lapar"', 'Rudi berkata, "Saya lapar."', 'Rudi berkata; Saya lapar.', '"Rudi berkata saya lapar"'], a: 1 },
+            { q: 'Ayah berpesan agar aku rajin belajar. <br><br>Ubahlah ke kalimat langsung!', o: ['Ayah berpesan, "Rajinlah belajar!"', 'Ayah berkata bahwa aku rajin.', 'Ayah menyuruh belajar.', '"Ayah berpesan rajin belajar"'], a: 0 },
+            { q: 'Dalam kalimat tidak langsung, kata ganti "Aku" berubah menjadi...', o: ['Kamu', 'Kita', 'Dia / Beliau', 'Mereka'], a: 2 },
+            { q: 'Kepala Sekolah mengumumkan bahwa besok libur. <br><br>Ini adalah contoh kalimat...', o: ['Tanya', 'Langsung', 'Perintah', 'Tidak Langsung'], a: 3 },
+            { q: 'Rina berkata, "Aku akan pergi." <br><br>Bentuk tidak langsungnya adalah...', o: ['Rina berkata aku akan pergi.', 'Rina mengatakan bahwa dia akan pergi.', 'Rina bertanya dia akan pergi.', 'Rina mengajak aku pergi.'], a: 1 },
+            { q: 'Tanda baca apa yang wajib ada di kalimat langsung?', o: ['Tanda seru', 'Tanda petik dua ("...")', 'Tanda koma saja', 'Tanda tanya'], a: 1 },
+            { q: 'Pak Ikmal berkata bahwa SDN Negla itu hebat. <br><br>Kalimat langsungnya...', o: ['Pak Ikmal berkata, "SDN Negla itu hebat."', 'Pak Ikmal berkata SDN Negla hebat.', 'SDN Negla hebat kata Pak Ikmal.', '"Pak Ikmal bilang SDN Negla hebat"'], a: 0 },
+            { q: 'Udin bertanya, "Kapan kita bertamasya?" <br><br>Bentuk tidak langsungnya...', o: ['Udin bertanya kapan mereka bertamasya.', 'Udin bertanya kapan kita bertamasya.', 'Udin berkata kita tamasya.', 'Udin menanya tamasya kapan.'], a: 0 },
+            { q: 'Kata hubung khas kalimat tidak langsung adalah...', o: ['Dan, lalu', 'Bahwa, agar, untuk', 'Karena, sebab', 'Atau, tetapi'], a: 1 }
+        ];
+
+        let currentIdx = 0;
+        let score = 0;
+        let startTime;
+        let timerInterval;
+
+        window.handleStart = () => {
+            const name = document.getElementById('student-name').value.trim();
+            if(!name) return alert("Isi namamu dulu ya!");
+
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('quiz-screen').classList.remove('hidden');
+            startTime = Date.now();
+            timerInterval = setInterval(updateTimer, 1000);
+            showQuestion();
+        };
+
+        function updateTimer() {
+            const diff = Math.floor((Date.now() - startTime) / 1000);
+            const m = String(Math.floor(diff / 60)).padStart(2, '0');
+            const s = String(diff % 60).padStart(2, '0');
+            document.getElementById('time-spent').innerText = `${m}:${s}`;
+        }
+
+        function showQuestion() {
+            const q = questions[currentIdx];
+            document.getElementById('progress').style.width = `${((currentIdx + 1) / questions.length) * 100}%`;
+            document.getElementById('question-number').innerText = `SOAL ${currentIdx + 1} DARI ${questions.length}`;
+            document.getElementById('question-text').innerHTML = q.q;
+            
+            const container = document.getElementById('options-container');
+            container.innerHTML = '';
+            
+            q.o.forEach((opt, i) => {
+                const btn = document.createElement('button');
+                btn.className = "option-btn w-full p-4 rounded-2xl border-2 border-slate-100 bg-white text-left font-bold text-slate-700 hover:border-blue-500 hover:bg-blue-50 flex items-center gap-4";
+                btn.innerHTML = `<span class="bg-slate-100 text-slate-400 w-8 h-8 rounded-xl flex items-center justify-center text-[10px] shrink-0">${String.fromCharCode(65+i)}</span> <span>${opt}</span>`;
+                btn.onclick = () => {
+                    if(i === q.a) score += 10;
+                    if(currentIdx < questions.length - 1) {
+                        currentIdx++;
+                        showQuestion();
+                    } else {
+                        finishQuiz();
+                    }
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        async function finishQuiz() {
+            clearInterval(timerInterval);
+            document.getElementById('quiz-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+            
+            const name = document.getElementById('student-name').value;
+            const absen = document.getElementById('student-id').value;
+            const time = document.getElementById('time-spent').innerText;
+            
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('result-name').innerText = `Hebat, ${name}!`;
+            
+            const icon = document.getElementById('result-icon');
+            if(score >= 70) {
+                icon.className = "w-24 h-24 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-8";
+                icon.innerHTML = '<i class="fas fa-medal text-4xl"></i>';
+                document.getElementById('score-comment').innerText = "Kamu Lulus!";
+            } else {
+                icon.className = "w-24 h-24 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-8";
+                icon.innerHTML = '<i class="fas fa-book-reader text-4xl"></i>';
+                document.getElementById('score-comment').innerText = "Belajar lagi ya!";
+            }
+
+            // Attempt Cloud Save
+            if (isOnline && db) {
+                try {
+                    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'rekap_nilai'), {
+                        nama: name,
+                        absen: absen,
+                        skor: score,
+                        durasi: time,
+                        waktu: serverTimestamp()
+                    });
+                    document.getElementById('status-cloud').innerHTML = '<i class="fas fa-check-circle text-emerald-500"></i> Berhasil dikirim ke Pak Ikmal';
+                    document.getElementById('status-cloud').className = "p-4 bg-emerald-50 text-emerald-700 rounded-2xl mb-4 flex items-center gap-3 justify-center text-xs font-bold";
+                } catch (e) {
+                    document.getElementById('status-cloud').innerHTML = '<i class="fas fa-exclamation-triangle text-amber-500"></i> Gagal kirim ke Cloud (Gunakan Backup)';
+                }
+            } else {
+                document.getElementById('status-cloud').innerHTML = '<i class="fas fa-wifi-slash"></i> Mode Offline (Gunakan Tombol Backup)';
+            }
+        }
+
+        window.downloadBackup = () => {
+            const name = document.getElementById('student-name').value;
+            const scoreVal = document.getElementById('final-score').innerText;
+            const csv = `\uFEFFNama,Skor,Waktu\n${name},${scoreVal},${new Date().toLocaleString()}`;
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `Hasil_${name}.csv`;
+            link.click();
+        }
+    </script>
+</body>
+</html>
